@@ -25,6 +25,61 @@ function scanFolder(dir, depth = 0, acc = { files: 0, newest: 0, recent: '', nam
 
 const etags = new Map();
 
+const norm = (s) => String(s).toLowerCase().replace(/[\s_\-.]+/g, '');
+let searchCache = { at: 0, key: '', hits: {} };
+
+function searchByName(settings, apps, force) {
+  const root = settings.driveRoot;
+  if (!root || settings.nameSearch === false) return {};
+  const key = root + '|' + apps.map((a) => a.id + (a.match || []).join(',')).join(';');
+  if (!force && searchCache.key === key && Date.now() - searchCache.at < 15 * 60 * 1000) return searchCache.hits;
+  const matchers = apps.filter((a) => Array.isArray(a.match) && a.match.length)
+    .map((a) => ({ id: a.id, kws: a.match.map(norm).filter((k) => k.length >= 3) }));
+  const hits = {};
+  let visited = 0;
+  const rootAbs = path.resolve(root).toLowerCase();
+  const walk = (dir, depth) => {
+    if (visited > 30000) return;
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      visited++;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (SKIP.has(e.name) || e.name.startsWith('.')) continue;
+        if (depth > 0) walk(p, depth - 1);
+      } else {
+        const n = norm(e.name);
+        for (const m of matchers) {
+          if (!m.kws.some((k) => n.includes(k))) continue;
+          let mt = 0;
+          try { mt = fs.statSync(p).mtimeMs; } catch {}
+          const h = hits[m.id];
+          if (!h || mt > h.newest) hits[m.id] = { newest: mt, name: e.name, dir: path.basename(dir) };
+        }
+      }
+    }
+  };
+  walk(root, 5);
+  const parent = path.dirname(root);
+  if (parent && path.resolve(parent).toLowerCase() !== rootAbs) {
+    const skipRoot = (dir, depth) => {
+      let entries;
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        const p = path.join(dir, e.name);
+        if (!e.isDirectory() || SKIP.has(e.name) || e.name.startsWith('.')) continue;
+        if (path.resolve(p).toLowerCase() === rootAbs) continue;
+        walk(p, depth - 1);
+      }
+      // 부모 폴더 바로 아래 파일은 검색하지 않음(개인 파일 보호)
+    };
+    skipRoot(parent, 3);
+  }
+  searchCache = { at: Date.now(), key, hits };
+  return hits;
+}
+
 async function gh(url, token) {
   const headers = { 'User-Agent': 'appstatus-widget', Accept: 'application/vnd.github+json' };
   if (token) headers.Authorization = 'Bearer ' + token;
@@ -69,6 +124,7 @@ async function collect(apps, settings, prevSnapshot, store, force) {
   store = store || { repos: {} };
   store.repos = store.repos || {};
   const root = settings.driveRoot;
+  const hits = searchByName(settings, apps, force);
   const result = [];
   for (const a of apps) {
     const ev = { folderFound: false, files: 0, newest: 0, recent: '', names: [], repo: null };
@@ -80,12 +136,14 @@ async function collect(apps, settings, prevSnapshot, store, force) {
         Object.assign(ev, { files: s.files, newest: s.newest, recent: s.recent, names: s.names });
       }
     }
+    const hit = hits[a.id];
+    if (hit && hit.newest > ev.newest) { ev.newest = hit.newest; ev.recent = hit.name; ev.recentDir = hit.dir; }
     if (a.repo) ev.repo = await scanRepo(a.repo, settings.githubToken, store, ttl);
     const last = Math.max(ev.newest, ev.repo ? Math.max(ev.repo.pushedAt, ev.repo.releaseAt) : 0);
     result.push({
       ...a,
       lastActivity: last ? new Date(last).toISOString() : (a.lastActivity || ''),
-      evidence: { files: ev.files, recent: ev.recent, folderFound: ev.folderFound, drive: ev.newest,
+      evidence: { files: ev.files, recent: ev.recent, recentDir: ev.recentDir || '', folderFound: ev.folderFound, drive: ev.newest,
         release: ev.repo ? ev.repo.release : '', pushedAt: ev.repo ? ev.repo.pushedAt : 0, releaseAt: ev.repo ? ev.repo.releaseAt : 0,
         error: ev.repo ? ev.repo.error : '' },
       suggest: guessStatus(ev),
@@ -100,7 +158,7 @@ async function collect(apps, settings, prevSnapshot, store, force) {
       if (!p) continue;
       if (p.status !== r.status) changes.push({ at: now, text: `${r.name}: 상태 ${p.status} → ${r.status}` });
       if (r.evidence.drive && p.drive && r.evidence.drive > p.drive)
-        changes.push({ at: now, text: `${r.name}: 파일 변경 (${r.evidence.recent})` });
+        changes.push({ at: now, text: `${r.name}: 파일 변경 (${r.evidence.recent}${r.evidence.recentDir ? ' · ' + r.evidence.recentDir : ''})` });
       if (r.evidence.pushedAt && p.gh && Math.max(r.evidence.pushedAt, r.evidence.releaseAt) > p.gh)
         changes.push({ at: now, text: `${r.name}: GitHub ${r.evidence.release && r.evidence.releaseAt > r.evidence.pushedAt ? '릴리스 ' + r.evidence.release : '푸시'}` });
     }

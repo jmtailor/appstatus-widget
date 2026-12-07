@@ -131,6 +131,7 @@ app.whenReady().then(() => {
     else {
       if (!u.folder && d.folder) u.folder = d.folder;
       if (!u.repo && d.repo) u.repo = d.repo;
+      if (!u.match && d.match) u.match = d.match;
       if (d.rev && (u.rev || 0) < d.rev) Object.assign(u, { name: d.name, platform: d.platform, status: d.status, note: d.note, next: d.next, rev: d.rev });
     }
   }
