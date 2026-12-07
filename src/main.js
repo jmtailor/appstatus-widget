@@ -134,6 +134,7 @@ app.whenReady().then(() => {
       if (d.rev && (u.rev || 0) < d.rev) Object.assign(u, { name: d.name, platform: d.platform, status: d.status, note: d.note, next: d.next, rev: d.rev });
     }
   }
+  apps = apps.filter((a) => !(String(a.id).startsWith('auto-') && apps.some((b) => b !== a && !String(b.id).startsWith('auto-') && b.folder && a.folder && b.folder.toLowerCase() === a.folder.toLowerCase())));
   writeJson(fp('apps.json'), apps);
   if (!settings.autostartInit) { settings.autostart = true; settings.autostartInit = true; }
   if (settings.startCollapsed) settings.collapsed = true;
