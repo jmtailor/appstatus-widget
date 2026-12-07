@@ -1,13 +1,13 @@
 const { app, BrowserWindow, Tray, Menu, ipcMain, screen, shell, dialog, nativeImage } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { collect } = require('./collector');
+const { collect, discover } = require('./collector');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
 const DEFAULTS = {
   corner: 'top-right', opacity: 0.92, alwaysOnTop: true, clickThrough: false,
-  driveRoot: '', githubToken: '', autostart: false, intervalMin: 10, width: 700, height: 440, collapsed: false, startCollapsed: true,
+  driveRoot: '', githubToken: '', autostart: false, intervalMin: 10, width: 700, height: 440, collapsed: false, startCollapsed: true, ignoreFolders: [],
 };
 const userDir = () => app.getPath('userData');
 const fp = (n) => path.join(userDir(), n);
@@ -54,13 +54,16 @@ async function refresh() {
   if (state.busy) return;
   state.busy = true; push();
   try {
+    const found = discover(settings.driveRoot, apps, settings.ignoreFolders);
+    if (found.length) { apps.push(...found); writeJson(fp('apps.json'), apps); }
     const snap = readJson(fp('snapshot.json'), null);
     const store = readJson(fp('repocache.json'), { repos: {} });
     const r = await collect(apps, settings, snap, store);
     writeJson(fp('repocache.json'), store);
     state.apps = r.apps; state.collectedAt = r.collectedAt;
     const log = r.baseline ? [] : readJson(fp('changes.json'), []);
-    state.changes = [...r.newChanges, ...log].slice(0, 12);
+    const added = found.map((a) => ({ at: Date.now(), text: `새 앱 폴더 감지: ${a.name}` }));
+    state.changes = [...added, ...r.newChanges, ...log].slice(0, 12);
     writeJson(fp('changes.json'), state.changes);
     writeJson(fp('snapshot.json'), r.snapshot);
   } catch (e) { state.error = String(e.message || e); }

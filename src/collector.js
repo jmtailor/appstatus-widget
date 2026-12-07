@@ -112,4 +112,22 @@ async function collect(apps, settings, prevSnapshot, store) {
   return { apps: result, newChanges: changes, snapshot, collectedAt: now, baseline: !prev };
 }
 
-module.exports = { collect };
+function discover(root, apps, ignore) {
+  const out = [];
+  if (!root || !fs.existsSync(root)) return out;
+  const known = new Set(apps.map((a) => a.folder).filter((f) => f && !path.isAbsolute(f)).map((f) => f.split(/[\\/]/)[0].toLowerCase()));
+  const skip = new Set((ignore || []).map((s) => s.toLowerCase()));
+  let entries = [];
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch {}
+  for (const e of entries) {
+    if (!e.isDirectory() || e.name.startsWith('.') || known.has(e.name.toLowerCase()) || skip.has(e.name.toLowerCase())) continue;
+    out.push({
+      id: 'auto-' + e.name.toLowerCase().replace(/[^a-z0-9가-힣]+/g, '-'),
+      name: e.name, platform: '-', status: 'purple', folder: e.name, repo: '',
+      note: '새로 감지된 폴더. 이름·상태는 apps.json에서 수정하세요.', next: '상태 확인 필요',
+    });
+  }
+  return out;
+}
+
+module.exports = { collect, discover };
