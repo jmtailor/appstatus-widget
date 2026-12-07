@@ -24,7 +24,6 @@ function scanFolder(dir, depth = 0, acc = { files: 0, newest: 0, recent: '', nam
 }
 
 const etags = new Map();
-const GH_TTL = 9 * 60 * 1000;
 
 async function gh(url, token) {
   const headers = { 'User-Agent': 'appstatus-widget', Accept: 'application/vnd.github+json' };
@@ -41,9 +40,9 @@ async function gh(url, token) {
   return body;
 }
 
-async function scanRepo(repo, token, store) {
+async function scanRepo(repo, token, store, ttl) {
   const cached = store.repos[repo];
-  if (cached && Date.now() - cached.at < GH_TTL) return cached.data;
+  if (cached && Date.now() - cached.at < ttl) return cached.data;
   const out = { pushedAt: 0, release: '', releaseAt: 0, error: '' };
   try {
     const info = await gh(`https://api.github.com/repos/${repo}`, token);
@@ -65,7 +64,8 @@ function guessStatus(ev) {
   return null;
 }
 
-async function collect(apps, settings, prevSnapshot, store) {
+async function collect(apps, settings, prevSnapshot, store, force) {
+  const ttl = force ? 0 : Math.max(9, Number(settings.intervalMin) || 10) * 60 * 1000;
   store = store || { repos: {} };
   store.repos = store.repos || {};
   const root = settings.driveRoot;
@@ -80,7 +80,7 @@ async function collect(apps, settings, prevSnapshot, store) {
         Object.assign(ev, { files: s.files, newest: s.newest, recent: s.recent, names: s.names });
       }
     }
-    if (a.repo) ev.repo = await scanRepo(a.repo, settings.githubToken, store);
+    if (a.repo) ev.repo = await scanRepo(a.repo, settings.githubToken, store, ttl);
     const last = Math.max(ev.newest, ev.repo ? Math.max(ev.repo.pushedAt, ev.repo.releaseAt) : 0);
     result.push({
       ...a,

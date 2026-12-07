@@ -50,7 +50,8 @@ function applySettings() {
 
 function push() { if (win && !win.isDestroyed()) win.webContents.send('state', { settings, ...state }); }
 
-async function refresh() {
+async function refresh(force) {
+  force = force === true;
   if (state.busy) return;
   state.busy = true; push();
   try {
@@ -58,7 +59,7 @@ async function refresh() {
     if (found.length) { apps.push(...found); writeJson(fp('apps.json'), apps); }
     const snap = readJson(fp('snapshot.json'), null);
     const store = readJson(fp('repocache.json'), { repos: {} });
-    const r = await collect(apps, settings, snap, store);
+    const r = await collect(apps, settings, snap, store, force);
     writeJson(fp('repocache.json'), store);
     state.apps = r.apps; state.collectedAt = r.collectedAt;
     const log = r.baseline ? [] : readJson(fp('changes.json'), []);
@@ -84,7 +85,7 @@ function startWatch() {
 
 function schedule() {
   clearInterval(timer);
-  timer = setInterval(refresh, Math.max(2, settings.intervalMin) * 60000);
+  timer = setInterval(() => refresh(false), 5 * 60000);
 }
 
 function toggleCollapse() { settings.collapsed = !settings.collapsed; writeJson(fp('settings.json'), settings); place(); push(); buildTrayMenu(); }
@@ -95,7 +96,7 @@ function buildTrayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '위젯 보이기/숨기기', click: () => (win.isVisible() ? win.hide() : win.show()) },
     { label: settings.collapsed ? '펼치기' : '접기(최소화)', click: toggleCollapse },
-    { label: '지금 새로고침', click: refresh },
+    { label: '지금 새로고침', click: () => refresh(true) },
     { type: 'separator' },
     ...corners.map(([v, l]) => ({ label: l, type: 'radio', checked: settings.corner === v, click: () => setCorner(v) })),
     { type: 'separator' },
@@ -127,7 +128,11 @@ app.whenReady().then(() => {
   for (const d of defs) {
     const u = apps.find((x) => x.id === d.id);
     if (!u) apps.push(d);
-    else { if (!u.folder && d.folder) u.folder = d.folder; if (!u.repo && d.repo) u.repo = d.repo; }
+    else {
+      if (!u.folder && d.folder) u.folder = d.folder;
+      if (!u.repo && d.repo) u.repo = d.repo;
+      if (d.rev && (u.rev || 0) < d.rev) Object.assign(u, { name: d.name, platform: d.platform, status: d.status, note: d.note, next: d.next, rev: d.rev });
+    }
   }
   writeJson(fp('apps.json'), apps);
   if (!settings.autostartInit) { settings.autostart = true; settings.autostartInit = true; }
@@ -152,7 +157,7 @@ ipcMain.handle('set-settings', (_e, patch) => {
   if (settings.driveRoot !== prevRoot || settings.githubToken !== prevTok) refresh();
   push();
 });
-ipcMain.handle('refresh', refresh);
+ipcMain.handle('refresh', () => refresh(true));
 ipcMain.handle('reload-apps', () => { apps = readJson(fp('apps.json'), apps); startWatch(); return refresh(); });
 ipcMain.handle('open-apps-file', () => shell.openPath(fp('apps.json')));
 ipcMain.handle('pick-folder', async () => {

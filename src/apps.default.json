@@ -16,8 +16,9 @@
   "status": "green",
   "folder": "G:\\내 드라이브\\자동차유지비 프로젝트 백업\\버전별_백업",
   "repo": "jmtailor/expense-tracker-auto",
-  "note": "carcarecost.com 운영 중, R21 검증 마감.",
-  "next": "F-06/F-10/F-11 잔여 검증, SNS 첫 게시"
+  "note": "carcarecost.com 운영 중. 12/04 V0129R27 문서 묶음(PREMIUM OWNERSHIP 보고서, 병렬운영 V1.0 승인) 생성(파일명 기준).",
+  "next": "F-06/F-10/F-11 잔여 검증, SNS 첫 게시",
+  "rev": 2
  },
  {
   "id": "eqlab-android",
@@ -138,5 +139,16 @@
   "repo": "",
   "note": "앱이 아닌 시장검증 설문.",
   "next": "마감 후 TEST 제외 집계"
+ },
+ {
+  "id": "fishing-rig-lab",
+  "name": "Fishing Rig Lab",
+  "platform": "Web/Android",
+  "status": "yellow",
+  "folder": "Fishing Rig Lab",
+  "repo": "jmtailor/fishing-rig-lab",
+  "rev": 1,
+  "note": "원투채비 시뮬레이션. 모바일 웹 베타 12/04 폰 정상 확인, 디버그 APK 자동 빌드(mockup-build).",
+  "next": "현장 기록 보정, 마켓 등록 준비(서명키·개인정보처리방침)"
  }
 ]
